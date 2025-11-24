@@ -185,3 +185,70 @@ math-generator/
 随机算术生成器是一个简单但实用的教育工具，具有良好的扩展潜力。通过持续改进和功能扩展，它可以发展成为一款全面的数学学习辅助工具，满足不同年龄段学生的学习需求。
 
 当前版本作为基础原型，已经实现了核心功能，后续开发应重点关注用户体验提升、功能扩展和教育价值深化。
+```Mermaid
+%% -------------- 整体流程 --------------
+graph TD
+    start([开始]) --> login[用户提交登录信息]
+
+    login --> validate{校验登录信息}
+    validate -->|信息正确| jumpHome[跳转至对应角色首页]
+    validate -->|信息错误| showError[显示错误提示，支持找回密码]
+    showError --> login
+
+    jumpHome --> enterStudy[进入学习中心，选择学习类型]
+
+    enterStudy --> fork1{选择学习内容}
+    fork1 -->|案例学习| caseStudy[学习案例知识点（图文/视频）]
+    fork1 -->|法律知识学习| lawStudy[学习法律知识点（条款/解读）]
+
+    %% ---- 学习完成汇合（修复 & 语法）----
+    caseStudy --> doneCase[案例学习完成]
+    lawStudy  --> doneLaw[法律学习完成]
+    doneCase --> mergeDone[学习完成校验]
+    doneLaw  --> mergeDone
+
+    mergeDone -->|未完成| remindStudy[提示未完成，引导继续学习]
+    remindStudy --> enterStudy
+    mergeDone -->|已完成| grantPoints[按知识点难度发放积分（5/10/15分）]
+
+    grantPoints --> updatePoints[更新积分明细，记录学习时间]
+    updatePoints --> checkPoints{积分≥100分？}
+    checkPoints -->|未达标| recommendStudy[推荐快速涨分知识点]
+    recommendStudy --> enterStudy
+    checkPoints -->|达标| activateTest[激活测试权限，推送通知]
+
+    activateTest --> enterTest[进入测试中心，选择测试模式]
+    enterTest --> choosePaper{选择组卷方式}
+    choosePaper -->|自动组卷| autoPaper[系统按学习记录抽取试题]
+    choosePaper -->|指定试卷| selectPaper[用户选择已审核专项试卷]
+
+    %% ---- 组卷汇合（修复 & 语法）----
+    autoPaper --> mergePaper[已确定试卷]
+    selectPaper --> mergePaper
+    mergePaper --> startTest[确认测试须知，开始计时答题]
+
+    startTest --> finishTest[完成答题，提交试卷（超时自动提交）]
+    finishTest --> autoScore[系统自动判分]
+    autoScore --> showResult[展示总分、正确率、合格状态]
+    showResult --> collectMistakes[归集错题至个人错题本]
+
+    collectMistakes --> viewMistakes[用户查看错题本，选择练习方式]
+    viewMistakes --> practiceMistakes[单个/批量错题练习，提交答案]
+    practiceMistakes --> scorePractice[系统评卷并反馈结果]
+
+    scorePractice --> updateMistakeStatus{练习答对？}
+    updateMistakeStatus -->|是| markMastered[标记为“已掌握”，移出未掌握错题]
+    updateMistakeStatus -->|否| recommendReview[推荐对应知识点补学链接]
+    recommendReview --> enterStudy
+
+    markMastered --> endNode([流程闭环（可重新学习/发起测试）])
+
+%% -------------- 样式 --------------
+classDef userAction   fill:#e1f5fe,stroke:#0277bd,stroke-width:2px
+classDef systemAction fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
+classDef startEndNode fill:#e8f5e8,stroke:#2e7d32,stroke-width:3px
+
+class login,enterStudy,fork1,caseStudy,lawStudy,doneCase,doneLaw,enterTest,choosePaper,autoPaper,selectPaper,mergePaper,startTest,finishTest,viewMistakes,practiceMistakes userAction
+class validate,jumpHome,showError,mergeDone,remindStudy,grantPoints,updatePoints,checkPoints,recommendStudy,activateTest,autoScore,showResult,collectMistakes,scorePractice,updateMistakeStatus,markMastered,recommendReview systemAction
+class start,endNode startEndNode
+```
