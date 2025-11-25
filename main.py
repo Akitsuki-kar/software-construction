@@ -33,7 +33,7 @@ class HomeworkManager:
         self.answers_file = "answers.json"
         self.grades_file = "grades.json"
 
-    def save_homework(self, problems, homework_id=None):
+    def save_homework(self, problems, homework_id=None, deadline=None):
         """保存作业题目"""
         if homework_id is None:
             homework_id = f"HW_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
@@ -41,7 +41,8 @@ class HomeworkManager:
         homework = {
             "id": homework_id,
             "problems": problems,
-            "created_at": datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            "created_at": datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            "deadline": deadline
         }
         
         # 读取现有作业
@@ -82,14 +83,131 @@ class HomeworkManager:
             homework_list.append({
                 'id': homework_id,
                 'created_at': homework_data.get('created_at', '未知时间'),
+                'deadline': homework_data.get('deadline', '未设置'),
                 'problem_count': len(homework_data.get('problems', [])),
                 'problems': homework_data.get('problems', [])
             })
         
         return homework_list
 
+    def update_homework_deadline(self, homework_id, deadline):
+        """更新作业截止时间"""
+        all_homework = self.load_all_homework()
+        if homework_id in all_homework:
+            all_homework[homework_id]['deadline'] = deadline
+            try:
+                with open(self.homework_file, 'w', encoding='utf-8') as f:
+                    json.dump(all_homework, f, ensure_ascii=False, indent=2)
+                print(f"✅ 作业 {homework_id} 的截止时间已更新为: {deadline}")
+                return True
+            except Exception as e:
+                print(f"❌ 更新截止时间失败: {e}")
+                return False
+        else:
+            print(f"❌ 找不到作业: {homework_id}")
+            return False
+
+    def update_homework_problems(self, homework_id, problems):
+        """更新作业题目"""
+        all_homework = self.load_all_homework()
+        if homework_id in all_homework:
+            # 验证新题目
+            valid_problems, invalid_problems = validate_problems(problems)
+            if invalid_problems:
+                print(f"❌ 有 {len(invalid_problems)} 个无效题目，请修改后重试")
+                for problem, reason in invalid_problems:
+                    print(f"  - {problem}: {reason}")
+                return False
+            
+            all_homework[homework_id]['problems'] = valid_problems
+            all_homework[homework_id]['updated_at'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            try:
+                with open(self.homework_file, 'w', encoding='utf-8') as f:
+                    json.dump(all_homework, f, ensure_ascii=False, indent=2)
+                print(f"✅ 作业 {homework_id} 的题目已更新，共 {len(valid_problems)} 道题")
+                return True
+            except Exception as e:
+                print(f"❌ 更新题目失败: {e}")
+                return False
+        else:
+            print(f"❌ 找不到作业: {homework_id}")
+            return False
+
+    def delete_homework(self, homework_id):
+        """删除作业"""
+        all_homework = self.load_all_homework()
+        if homework_id in all_homework:
+            # 确认删除
+            confirm = input(f"确定要删除作业 {homework_id} 吗？这将同时删除相关答案和成绩！(yes/no): ").lower().strip()
+            if confirm in ['yes', 'y', '是']:
+                del all_homework[homework_id]
+                try:
+                    with open(self.homework_file, 'w', encoding='utf-8') as f:
+                        json.dump(all_homework, f, ensure_ascii=False, indent=2)
+                    
+                    # 同时删除相关答案和成绩
+                    self.delete_related_answers_and_grades(homework_id)
+                    
+                    print(f"✅ 作业 {homework_id} 及相关数据已删除")
+                    return True
+                except Exception as e:
+                    print(f"❌ 删除作业失败: {e}")
+                    return False
+            else:
+                print("❌ 已取消删除")
+                return False
+        else:
+            print(f"❌ 找不到作业: {homework_id}")
+            return False
+
+    def delete_related_answers_and_grades(self, homework_id):
+        """删除相关答案和成绩"""
+        # 删除相关答案
+        all_answers = self.load_all_answers()
+        answers_to_delete = [key for key in all_answers.keys() if key.startswith(homework_id)]
+        for key in answers_to_delete:
+            del all_answers[key]
+        
+        if answers_to_delete:
+            try:
+                with open(self.answers_file, 'w', encoding='utf-8') as f:
+                    json.dump(all_answers, f, ensure_ascii=False, indent=2)
+            except Exception as e:
+                print(f"⚠️  删除相关答案失败: {e}")
+        
+        # 删除相关成绩
+        all_grades = self.load_all_grades()
+        grades_to_delete = [key for key in all_grades.keys() if key.startswith(homework_id)]
+        for key in grades_to_delete:
+            del all_grades[key]
+        
+        if grades_to_delete:
+            try:
+                with open(self.grades_file, 'w', encoding='utf-8') as f:
+                    json.dump(all_grades, f, ensure_ascii=False, indent=2)
+            except Exception as e:
+                print(f"⚠️  删除相关成绩失败: {e}")
+
     def save_answers(self, homework_id, answers, student_id="default_student"):
         """保存学生答案"""
+        # 检查作业是否存在
+        homework = self.load_homework(homework_id)
+        if not homework:
+            print(f"❌ 作业 {homework_id} 不存在")
+            return False
+            
+        # 检查是否超过截止时间
+        deadline = homework.get('deadline')
+        if deadline:
+            try:
+                deadline_dt = datetime.strptime(deadline, '%Y-%m-%d %H:%M:%S')
+                current_dt = datetime.now()
+                if current_dt > deadline_dt:
+                    print(f"❌ 已超过提交截止时间 {deadline}，无法提交")
+                    return False
+            except ValueError:
+                pass  # 如果日期格式错误，忽略截止时间检查
+        
         answer_record = {
             "homework_id": homework_id,
             "student_id": student_id,
@@ -208,6 +326,62 @@ class HomeworkManager:
             if grade["student_id"] == student_id:
                 student_grades[grade["homework_id"]] = grade
         return student_grades
+
+    def delete_grade(self, homework_id, student_id):
+        """删除成绩记录"""
+        all_grades = self.load_all_grades()
+        grade_key = f"{homework_id}_{student_id}"
+        
+        if grade_key in all_grades:
+            # 确认删除
+            confirm = input(f"确定要删除 {student_id} 的作业 {homework_id} 的成绩吗？(yes/no): ").lower().strip()
+            if confirm in ['yes', 'y', '是']:
+                del all_grades[grade_key]
+                try:
+                    with open(self.grades_file, 'w', encoding='utf-8') as f:
+                        json.dump(all_grades, f, ensure_ascii=False, indent=2)
+                    
+                    # 将答案标记为未批改
+                    self.mark_answers_as_ungraded(homework_id, student_id)
+                    
+                    print(f"✅ 成绩记录已删除")
+                    return True
+                except Exception as e:
+                    print(f"❌ 删除成绩失败: {e}")
+                    return False
+            else:
+                print("❌ 已取消删除")
+                return False
+        else:
+            print(f"❌ 找不到对应的成绩记录")
+            return False
+
+    def mark_answers_as_ungraded(self, homework_id, student_id):
+        """标记答案为未批改"""
+        all_answers = self.load_all_answers()
+        answer_key = f"{homework_id}_{student_id}"
+        if answer_key in all_answers:
+            all_answers[answer_key]["graded"] = False
+            with open(self.answers_file, 'w', encoding='utf-8') as f:
+                json.dump(all_answers, f, ensure_ascii=False, indent=2)
+
+    def get_all_grades_list(self):
+        """获取所有成绩列表"""
+        all_grades = self.load_all_grades()
+        grades_list = []
+        
+        for grade_key, grade_data in all_grades.items():
+            grades_list.append({
+                'grade_key': grade_key,
+                'homework_id': grade_data['homework_id'],
+                'student_id': grade_data['student_id'],
+                'score': grade_data['grade_data']['score'],
+                'total': grade_data['grade_data']['total'],
+                'graded_at': grade_data['graded_at'],
+                'grading_method': grade_data['grade_data'].get('grading_method', 'unknown')
+            })
+        
+        return grades_list
 
 
 # 创建全局管理器实例
@@ -355,6 +529,21 @@ def get_student_id():
     if not student_id:
         return "default_student"
     return student_id
+
+
+def get_deadline_input():
+    """获取截止时间输入"""
+    while True:
+        deadline = input("请输入截止时间 (格式: YYYY-MM-DD HH:MM:SS，直接回车跳过): ").strip()
+        if not deadline:
+            return None
+        
+        try:
+            # 验证日期格式
+            datetime.strptime(deadline, '%Y-%m-%d %H:%M:%S')
+            return deadline
+        except ValueError:
+            print("❌ 日期格式错误，请使用 YYYY-MM-DD HH:MM:SS 格式")
 
 
 # 题目显示函数
@@ -505,7 +694,214 @@ def auto_grade_answers(homework_problems, student_answers):
     return grade_data
 
 
-# 老师模式功能
+# 老师模式功能 - 作业管理
+def teacher_manage_homework():
+    """老师管理已布置的作业"""
+    print("\n" + "=" * 50)
+    print("👨‍🏫 作业管理")
+    print("=" * 50)
+    
+    homework_list = homework_manager.get_available_homework_list()
+    
+    if not homework_list:
+        print("❌ 目前没有已布置的作业")
+        return
+    
+    print(f"\n已布置的作业 ({len(homework_list)} 份):")
+    print("-" * 60)
+    
+    for i, homework in enumerate(homework_list, 1):
+        deadline_info = f"截止: {homework['deadline']}" if homework['deadline'] else "无截止时间"
+        print(f"{i}. {homework['id']} - {homework['problem_count']}题 - {deadline_info}")
+    
+    while True:
+        try:
+            choice = int(input(f"\n请选择要管理的作业 (1-{len(homework_list)})，输入0返回: "))
+            if choice == 0:
+                return
+            elif 1 <= choice <= len(homework_list):
+                selected_homework = homework_list[choice - 1]
+                teacher_manage_single_homework(selected_homework)
+                break
+            else:
+                print("❌ 无效选择，请重新输入")
+        except ValueError:
+            print("❌ 输入无效，请输入数字")
+
+
+def teacher_manage_single_homework(homework):
+    """管理单个作业"""
+    homework_id = homework['id']
+    
+    while True:
+        print(f"\n📋 作业管理: {homework_id}")
+        print("-" * 40)
+        print("1. 设置/修改截止时间")
+        print("2. 修改题目内容")
+        print("3. 删除作业")
+        print("4. 返回上一级")
+        
+        try:
+            choice = int(input("请选择操作（1-4）: "))
+            
+            if choice == 1:
+                # 设置/修改截止时间
+                new_deadline = get_deadline_input()
+                if new_deadline is not None:
+                    homework_manager.update_homework_deadline(homework_id, new_deadline)
+            
+            elif choice == 2:
+                # 修改题目内容
+                print(f"\n当前题目 ({len(homework['problems'])} 道):")
+                display_problems(homework['problems'], show_answers=True)
+                
+                print("\n请选择修改方式:")
+                print("1. 手动输入新题目")
+                print("2. 自动生成新题目")
+                
+                try:
+                    modify_choice = int(input("请选择（1-2）: "))
+                    if modify_choice == 1:
+                        # 手动输入新题目
+                        print("\n📝 请输入新题目，格式如：12 + 34 = 46 或 56 - 23 = 33")
+                        print("输入 'done' 结束输入")
+                        
+                        new_problems = []
+                        while True:
+                            problem = input("请输入题目: ").strip()
+                            if problem.lower() == 'done':
+                                break
+                            if problem:
+                                new_problems.append(problem)
+                        
+                        if new_problems:
+                            homework_manager.update_homework_problems(homework_id, new_problems)
+                    
+                    elif modify_choice == 2:
+                        # 自动生成新题目
+                        count = get_valid_problem_count()
+                        new_problems = generate_mixed_problems(count)
+                        homework_manager.update_homework_problems(homework_id, new_problems)
+                    
+                    else:
+                        print("❌ 无效选择")
+                
+                except ValueError:
+                    print("❌ 输入无效")
+            
+            elif choice == 3:
+                # 删除作业
+                homework_manager.delete_homework(homework_id)
+                break
+            
+            elif choice == 4:
+                break
+            
+            else:
+                print("❌ 无效选择，请输入1-4")
+                
+        except ValueError:
+            print("❌ 输入无效，请输入数字1-4")
+        except Exception as e:
+            print(f"❌ 发生错误: {e}")
+
+
+def teacher_manage_grades():
+    """老师管理成绩"""
+    print("\n" + "=" * 50)
+    print("👨‍🏫 成绩管理")
+    print("=" * 50)
+    
+    grades_list = homework_manager.get_all_grades_list()
+    
+    if not grades_list:
+        print("暂无成绩记录")
+        return
+    
+    print(f"\n所有成绩记录 ({len(grades_list)} 条):")
+    print("-" * 60)
+    
+    for i, grade in enumerate(grades_list, 1):
+        method_text = "手动" if grade['grading_method'] == "manual" else "自动"
+        print(f"{i}. {grade['homework_id']} - {grade['student_id']} - {grade['score']}/{grade['total']} - {method_text}批改")
+    
+    while True:
+        try:
+            choice = int(input(f"\n请选择要管理的成绩记录 (1-{len(grades_list)})，输入0返回: "))
+            if choice == 0:
+                return
+            elif 1 <= choice <= len(grades_list):
+                selected_grade = grades_list[choice - 1]
+                teacher_manage_single_grade(selected_grade)
+                break
+            else:
+                print("❌ 无效选择，请重新输入")
+        except ValueError:
+            print("❌ 输入无效，请输入数字")
+
+
+def teacher_manage_single_grade(grade):
+    """管理单个成绩记录"""
+    homework_id = grade['homework_id']
+    student_id = grade['student_id']
+    
+    while True:
+        print(f"\n📊 成绩管理: {homework_id} - {student_id}")
+        print(f"当前成绩: {grade['score']}/{grade['total']}")
+        print("-" * 40)
+        print("1. 重新批改作业")
+        print("2. 删除成绩记录")
+        print("3. 返回上一级")
+        
+        try:
+            choice = int(input("请选择操作（1-3）: "))
+            
+            if choice == 1:
+                # 重新批改作业
+                print("\n重新批改作业")
+                print("1. 手动批改")
+                print("2. 自动批改")
+                
+                try:
+                    regrade_choice = int(input("请选择批改方式（1-2）: "))
+                    
+                    # 加载答案数据
+                    all_answers = homework_manager.load_all_answers()
+                    answer_key = f"{homework_id}_{student_id}"
+                    answer_data = all_answers.get(answer_key)
+                    
+                    if not answer_data:
+                        print("❌ 找不到对应的答案记录")
+                        continue
+                    
+                    if regrade_choice == 1:
+                        teacher_manual_grade(answer_data)
+                    elif regrade_choice == 2:
+                        teacher_auto_grade(answer_data)
+                    else:
+                        print("❌ 无效选择")
+                
+                except ValueError:
+                    print("❌ 输入无效")
+            
+            elif choice == 2:
+                # 删除成绩记录
+                homework_manager.delete_grade(homework_id, student_id)
+                break
+            
+            elif choice == 3:
+                break
+            
+            else:
+                print("❌ 无效选择，请输入1-3")
+                
+        except ValueError:
+            print("❌ 输入无效，请输入数字1-3")
+        except Exception as e:
+            print(f"❌ 发生错误: {e}")
+
+
+# 老师模式功能 - 原有功能
 def teacher_create_homework():
     """老师创建作业"""
     print("\n" + "=" * 50)
@@ -513,6 +909,7 @@ def teacher_create_homework():
     print("=" * 50)
 
     all_problems = []
+    deadline = get_deadline_input()
 
     while True:
         print("\n请选择出题方式：")
@@ -583,10 +980,12 @@ def teacher_create_homework():
                 display_problems(all_problems, show_answers=True)
 
                 # 保存作业
-                homework_id = homework_manager.save_homework(all_problems)
+                homework_id = homework_manager.save_homework(all_problems, deadline=deadline)
                 if homework_id:
                     print(f"\n📝 作业创建成功！")
                     print(f"📋 作业ID: {homework_id}")
+                    if deadline:
+                        print(f"⏰ 截止时间: {deadline}")
                     print("请将作业ID告知学生")
                 break
             else:
@@ -808,30 +1207,36 @@ def teacher_mode():
         print("=" * 50)
         print("1. 创建新作业")
         print("2. 批改作业")
-        print("3. 查看成绩")
-        print("4. 返回主菜单")
+        print("3. 作业管理")
+        print("4. 成绩管理")
+        print("5. 查看成绩")
+        print("6. 返回主菜单")
         
         try:
-            choice = int(input("请选择操作（1-4）："))
+            choice = int(input("请选择操作（1-6）："))
             
             if choice == 1:
                 teacher_create_homework()
             elif choice == 2:
                 teacher_grade_homework()
             elif choice == 3:
-                teacher_view_grades()
+                teacher_manage_homework()
             elif choice == 4:
+                teacher_manage_grades()
+            elif choice == 5:
+                teacher_view_grades()
+            elif choice == 6:
                 break
             else:
-                print("❌ 无效选择，请输入1-4")
+                print("❌ 无效选择，请输入1-6")
                 
         except ValueError:
-            print("❌ 输入无效，请输入数字1-4")
+            print("❌ 输入无效，请输入数字1-6")
         except Exception as e:
             print(f"❌ 发生错误: {e}")
 
 
-# 学生模式功能
+# 学生模式功能（保持不变，为保持代码完整性保留）
 def student_select_homework():
     """学生选择要完成的作业"""
     homework_list = homework_manager.get_available_homework_list()
@@ -844,9 +1249,11 @@ def student_select_homework():
     print("-" * 60)
     
     for i, homework in enumerate(homework_list, 1):
+        deadline_info = f"截止: {homework['deadline']}" if homework['deadline'] else "无截止时间"
         print(f"{i}. 作业ID: {homework['id']}")
         print(f"   题目数量: {homework['problem_count']}")
         print(f"   创建时间: {homework['created_at']}")
+        print(f"   {deadline_info}")
         print()
     
     while True:
@@ -877,10 +1284,13 @@ def student_do_homework():
         
     homework_id = homework_data['id']
     problems = homework_data['problems']
+    deadline = homework_data.get('deadline')
     
     print(f"\n📋 作业: {homework_id}")
     print(f"题目数量: {len(problems)}")
     print(f"创建时间: {homework_data['created_at']}")
+    if deadline:
+        print(f"⏰ 截止时间: {deadline}")
     
     # 显示题目（不带答案）
     display_problems(problems, show_answers=False)
