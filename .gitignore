@@ -22,4 +22,4 @@ $RECYCLE.BIN/
 
 # Windows shortcuts
 *.lnk
-/test.json
+/*.json

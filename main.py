@@ -1,14 +1,13 @@
 import random
 import json
 import os
+from datetime import datetime
 
 
-# 题目管理器类 - 新增：用于管理题目生成和去重
+# 题目管理器类 - 用于管理题目生成和去重
 class ProblemManager:
     def __init__(self):
-        self.generated_problems = (
-            set()
-        )  # 使用集合存储已生成的题目，利用集合特性自动去重
+        self.generated_problems = set()  # 使用集合存储已生成的题目，利用集合特性自动去重
 
     def is_duplicate(self, problem):
         """检查题目是否重复"""
@@ -27,11 +26,196 @@ class ProblemManager:
         return len(self.generated_problems)
 
 
-# 创建全局题目管理器实例
+# 作业管理器类 - 新增：用于管理作业和成绩
+class HomeworkManager:
+    def __init__(self):
+        self.homework_file = "homework.json"
+        self.answers_file = "answers.json"
+        self.grades_file = "grades.json"
+
+    def save_homework(self, problems, homework_id=None):
+        """保存作业题目"""
+        if homework_id is None:
+            homework_id = f"HW_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        
+        homework = {
+            "id": homework_id,
+            "problems": problems,
+            "created_at": datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        }
+        
+        # 读取现有作业
+        all_homework = self.load_all_homework()
+        all_homework[homework_id] = homework
+        
+        # 保存到文件
+        try:
+            with open(self.homework_file, 'w', encoding='utf-8') as f:
+                json.dump(all_homework, f, ensure_ascii=False, indent=2)
+            print(f"✅ 作业已保存，作业ID: {homework_id}")
+            return homework_id
+        except Exception as e:
+            print(f"❌ 保存作业失败: {e}")
+            return None
+
+    def load_homework(self, homework_id):
+        """加载特定作业"""
+        all_homework = self.load_all_homework()
+        return all_homework.get(homework_id)
+
+    def load_all_homework(self):
+        """加载所有作业"""
+        try:
+            if os.path.exists(self.homework_file):
+                with open(self.homework_file, 'r', encoding='utf-8') as f:
+                    return json.load(f)
+            return {}
+        except Exception:
+            return {}
+
+    def get_available_homework_list(self):
+        """获取可用的作业列表"""
+        all_homework = self.load_all_homework()
+        homework_list = []
+        
+        for homework_id, homework_data in all_homework.items():
+            homework_list.append({
+                'id': homework_id,
+                'created_at': homework_data.get('created_at', '未知时间'),
+                'problem_count': len(homework_data.get('problems', [])),
+                'problems': homework_data.get('problems', [])
+            })
+        
+        return homework_list
+
+    def save_answers(self, homework_id, answers, student_id="default_student"):
+        """保存学生答案"""
+        answer_record = {
+            "homework_id": homework_id,
+            "student_id": student_id,
+            "answers": answers,
+            "submitted_at": datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            "graded": False
+        }
+        
+        # 读取现有答案
+        all_answers = self.load_all_answers()
+        answer_key = f"{homework_id}_{student_id}"
+        all_answers[answer_key] = answer_record
+        
+        # 保存到文件
+        try:
+            with open(self.answers_file, 'w', encoding='utf-8') as f:
+                json.dump(all_answers, f, ensure_ascii=False, indent=2)
+            print("✅ 答案已提交，等待老师批改")
+            return True
+        except Exception as e:
+            print(f"❌ 保存答案失败: {e}")
+            return False
+
+    def load_all_answers(self):
+        """加载所有答案"""
+        try:
+            if os.path.exists(self.answers_file):
+                with open(self.answers_file, 'r', encoding='utf-8') as f:
+                    return json.load(f)
+            return {}
+        except Exception:
+            return {}
+
+    def load_ungraded_answers(self):
+        """加载未批改的答案"""
+        all_answers = self.load_all_answers()
+        ungraded = {}
+        for key, answer in all_answers.items():
+            if not answer.get("graded", False):
+                ungraded[key] = answer
+        return ungraded
+
+    def get_ungraded_answers_list(self):
+        """获取未批改答案的详细列表"""
+        ungraded_answers = self.load_ungraded_answers()
+        answer_list = []
+        
+        for answer_key, answer_data in ungraded_answers.items():
+            homework_id = answer_data['homework_id']
+            homework = self.load_homework(homework_id)
+            
+            answer_list.append({
+                'answer_key': answer_key,
+                'homework_id': homework_id,
+                'student_id': answer_data['student_id'],
+                'submitted_at': answer_data['submitted_at'],
+                'problem_count': len(homework['problems']) if homework else 0,
+                'homework_title': homework_id,
+                'answers': answer_data['answers']
+            })
+        
+        return answer_list
+
+    def save_grade(self, homework_id, student_id, grade_data):
+        """保存成绩"""
+        grade_record = {
+            "homework_id": homework_id,
+            "student_id": student_id,
+            "grade_data": grade_data,
+            "graded_at": datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        }
+        
+        # 读取现有成绩
+        all_grades = self.load_all_grades()
+        grade_key = f"{homework_id}_{student_id}"
+        all_grades[grade_key] = grade_record
+        
+        # 保存到文件
+        try:
+            with open(self.grades_file, 'w', encoding='utf-8') as f:
+                json.dump(all_grades, f, ensure_ascii=False, indent=2)
+            
+            # 标记答案为已批改
+            self.mark_answers_as_graded(homework_id, student_id)
+            
+            print(f"✅ 成绩已保存，得分: {grade_data['score']}/{grade_data['total']}")
+            return True
+        except Exception as e:
+            print(f"❌ 保存成绩失败: {e}")
+            return False
+
+    def mark_answers_as_graded(self, homework_id, student_id):
+        """标记答案为已批改"""
+        all_answers = self.load_all_answers()
+        answer_key = f"{homework_id}_{student_id}"
+        if answer_key in all_answers:
+            all_answers[answer_key]["graded"] = True
+            with open(self.answers_file, 'w', encoding='utf-8') as f:
+                json.dump(all_answers, f, ensure_ascii=False, indent=2)
+
+    def load_all_grades(self):
+        """加载所有成绩"""
+        try:
+            if os.path.exists(self.grades_file):
+                with open(self.grades_file, 'r', encoding='utf-8') as f:
+                    return json.load(f)
+            return {}
+        except Exception:
+            return {}
+
+    def load_student_grades(self, student_id="default_student"):
+        """加载学生成绩"""
+        all_grades = self.load_all_grades()
+        student_grades = {}
+        for key, grade in all_grades.items():
+            if grade["student_id"] == student_id:
+                student_grades[grade["homework_id"]] = grade
+        return student_grades
+
+
+# 创建全局管理器实例
 problem_manager = ProblemManager()
+homework_manager = HomeworkManager()
 
 
-# 生成不重复的加法题目
+# 题目生成函数
 def generate_addition_problems(num_problems):
     """生成指定数量的不重复加法题目"""
     problems = []
@@ -53,14 +237,11 @@ def generate_addition_problems(num_problems):
 
     # 如果无法生成足够的不重复题目，给出警告
     if len(problems) < num_problems:
-        print(
-            f"⚠️  警告: 只生成了 {len(problems)} 个不重复的加法题目，期望 {num_problems} 个"
-        )
+        print(f"⚠️  警告: 只生成了 {len(problems)} 个不重复的加法题目，期望 {num_problems} 个")
 
     return problems
 
 
-# 生成不重复的减法题目
 def generate_subtraction_problems(num_problems):
     """生成指定数量的不重复减法题目"""
     problems = []
@@ -82,14 +263,11 @@ def generate_subtraction_problems(num_problems):
 
     # 如果无法生成足够的不重复题目，给出警告
     if len(problems) < num_problems:
-        print(
-            f"⚠️  警告: 只生成了 {len(problems)} 个不重复的减法题目，期望 {num_problems} 个"
-        )
+        print(f"⚠️  警告: 只生成了 {len(problems)} 个不重复的减法题目，期望 {num_problems} 个")
 
     return problems
 
 
-# 生成不重复的混合题目
 def generate_mixed_problems(num_problems=50):
     """生成不重复的混合加减法题目"""
     # 清空历史记录，确保每次生成都是独立的
@@ -138,415 +316,7 @@ def generate_mixed_problems(num_problems=50):
     return problems
 
 
-# 获取每行题目数
-def get_valid_quescnt():
-    try:
-        print("你希望每行输出多少道题目？")
-        cnt = int(input("请输入每行题目数（推荐5道，不能低于0道，高于100道）："))
-        if cnt > 0 and cnt < 100:
-            return cnt
-        else:
-            return 5
-
-    except ValueError:
-        print("输入无效，请输入一个有效的数字")
-
-
-# 直接输出模式
-def direct_output(problems, test_mode=False):
-    """直接输出所有题目"""
-    cnt = get_valid_quescnt()
-    print("\n生成的题目如下：")
-    print("=" * 60)
-
-    # 记录输出内容用于测试模式校验
-    output_lines = []
-
-    for i in range(0, len(problems), cnt):
-        line = problems[i : i + cnt]
-        line_text = "\t\t".join(line)
-        print(line_text)
-        output_lines.append(line_text)
-
-    print("=" * 60)
-
-    # 测试模式下的校验
-    if test_mode:
-        validate_direct_output(problems, output_lines, cnt)
-
-
-# 获取有效的尝试次数
-def get_valid_attempts():
-    """获取有效的尝试次数，确保不为零"""
-    print("你希望每个题目有几次答题机会？")
-    while True:
-        try:
-            attempts = int(input("请输入尝试次数（推荐3次）："))
-            if attempts <= 0:
-                print("尝试次数不能为零或负数")
-            elif attempts > 10:
-                print("尝试次数过多，建议不超过10次")
-            else:
-                return attempts
-        except ValueError:
-            print("输入无效，请输入一个有效的数字")
-
-
-# 交互答题模式
-def interactive_quiz(problems, error_problems, test_mode=False):
-    """交互式答题模式"""
-    error_times = get_valid_attempts()
-    print("=" * 50)
-    print(f"每个题目将有 {error_times} 次答题机会")
-    print("开始答题吧！")
-    print("=" * 50)
-
-    # 测试模式：记录校验数据
-    test_data = {
-        "problems": problems.copy(),
-        "user_answers": [],
-        "correct_answers": [],
-        "judgment_results": [],
-    }
-
-    while True:
-        for i, problem in enumerate(problems, 1):
-            problem_text = problem[0 : problem.find("=") + 1]
-            correct_answer = int(problem[problem.find("=") + 2 : len(problem)])
-            print(f"\n第 {i}/{len(problems)} 题：{problem_text}")
-
-            answered_correctly = False
-            user_final_answer = None
-
-            for attempt in range(error_times):
-                try:
-                    user_answer = int(input("你的答案："))
-                    user_final_answer = user_answer
-
-                    if user_answer == correct_answer:
-                        print("✅ 回答正确！")
-                        answered_correctly = True
-                        # 测试模式：记录数据
-                        if test_mode:
-                            test_data["user_answers"].append(user_answer)
-                            test_data["correct_answers"].append(correct_answer)
-                            test_data["judgment_results"].append(True)
-                        break
-                    else:
-                        remaining_attempts = error_times - attempt - 1
-                        if remaining_attempts > 0:
-                            print(f"❌ 回答错误，你还有{remaining_attempts}次机会")
-                        else:
-                            print(f"❌ 回答错误，正确答案是：{correct_answer}")
-                            # 测试模式：记录数据（最后一次错误回答）
-                            if test_mode and user_final_answer is not None:
-                                test_data["user_answers"].append(user_final_answer)
-                                test_data["correct_answers"].append(correct_answer)
-                                test_data["judgment_results"].append(False)
-                except ValueError:
-                    remaining_attempts = error_times - attempt - 1
-                    user_final_answer = "非数字输入"
-                    if remaining_attempts > 0:
-                        print(f"⚠️  请输入数字！你还有{remaining_attempts}次机会")
-                    else:
-                        print(f"⚠️  请输入数字！正确答案是：{correct_answer}")
-                        # 测试模式：记录数据（非数字输入）
-                        if test_mode:
-                            test_data["user_answers"].append(user_final_answer)
-                            test_data["correct_answers"].append(correct_answer)
-                            test_data["judgment_results"].append(False)
-
-            # 只要做错一次就记录到错题集
-            if not answered_correctly:
-                if problem not in error_problems:
-                    error_problems.append(problem)
-                print("📝 此题已加入错题集")
-
-            print("-" * 30)
-
-        # 测试模式：进行校验
-        if test_mode:
-            validate_interactive_session(test_data)
-
-        # 处理错题集
-        if error_problems:
-            print(f"\n📊 答题完成！你有 {len(error_problems)} 道错题需要复习")
-            print("你希望重新挑战错题吗？")
-            while True:
-                option = input("请输入选择（yes/no）：").lower().strip()
-                if option in ["yes", "y", "是"]:
-                    problems = error_problems.copy()
-                    error_problems.clear()
-                    # 重置测试数据用于新一轮
-                    if test_mode:
-                        test_data = {
-                            "problems": problems.copy(),
-                            "user_answers": [],
-                            "correct_answers": [],
-                            "judgment_results": [],
-                        }
-                    print("\n🔄 开始重做错题...")
-                    print("=" * 50)
-                    break
-                elif option in ["no", "n", "否"]:
-                    print("\n📝 错题已保存，下次可以继续练习")
-                    return
-                else:
-                    print("请输入 yes 或 no")
-        else:
-            print("\n🎉 恭喜你！所有题目都答对了！太棒了！")
-            break
-
-
-# 校验直接输出模式的输出格式
-def validate_direct_output(problems, output_lines, expected_per_line):
-    """校验直接输出模式的输出格式"""
-    print("\n" + "=" * 60)
-    print("🔍 测试模式 - 直接输出格式校验报告")
-    print("=" * 60)
-
-    # 校验1: 题目数学规律
-    print("📋 题目数学规律校验:")
-    problem_valid_count = 0
-    for i, problem in enumerate(problems, 1):
-        is_valid, message = validate_single_problem(problem)
-        if is_valid:
-            problem_valid_count += 1
-            print(f"  ✅ 题目 {i}: 通过")
-        else:
-            print(f"  ❌ 题目 {i}: 失败 - {message}")
-
-    print(f"\n📊 数学规律结果: {problem_valid_count}/{len(problems)} 个题目通过")
-
-    # 校验2: 每行题目数量
-    print(f"\n📋 每行题目数量校验 (期望: {expected_per_line} 题/行):")
-    line_count_valid = True
-
-    # 计算理论上的行数
-    expected_line_count = (len(problems) + expected_per_line - 1) // expected_per_line
-
-    if len(output_lines) != expected_line_count:
-        print(
-            f"  ❌ 行数不匹配: 实际 {len(output_lines)} 行, 期望 {expected_line_count} 行"
-        )
-        line_count_valid = False
-    else:
-        print(
-            f"  ✅ 行数匹配: 实际 {len(output_lines)} 行, 期望 {expected_line_count} 行"
-        )
-
-    # 检查每行的题目数量
-    for i, line in enumerate(output_lines, 1):
-        # 通过制表符分割来估算题目数量（每个题目间有2个制表符）
-        problems_in_line = line.count("\t\t") + 1
-
-        # 最后一行可能少于期望数量
-        if i == len(output_lines):  # 最后一行
-            expected_in_last_line = len(problems) % expected_per_line
-            if expected_in_last_line == 0:  # 正好整除时，最后一行是满的
-                expected_in_last_line = expected_per_line
-
-            if problems_in_line == expected_in_last_line:
-                print(f"  ✅ 第 {i} 行: {problems_in_line} 题 (符合最后一行期望)")
-            else:
-                print(
-                    f"  ❌ 第 {i} 行: {problems_in_line} 题 (期望 {expected_in_last_line} 题)"
-                )
-                line_count_valid = False
-        else:  # 非最后一行
-            if problems_in_line == expected_per_line:
-                print(f"  ✅ 第 {i} 行: {problems_in_line} 题 (符合期望)")
-            else:
-                print(
-                    f"  ❌ 第 {i} 行: {problems_in_line} 题 (期望 {expected_per_line} 题)"
-                )
-                line_count_valid = False
-
-    # 校验3: 输出内容完整性
-    print(f"\n📋 输出内容完整性校验:")
-    output_problems_count = sum(line.count("\t\t") + 1 for line in output_lines)
-    if output_problems_count == len(problems):
-        print(f"  ✅ 输出题目数量匹配: {output_problems_count}/{len(problems)}")
-    else:
-        print(
-            f"  ❌ 输出题目数量不匹配: 输出 {output_problems_count} 题, 原始 {len(problems)} 题"
-        )
-        line_count_valid = False
-
-    # 校验4: 题目重复性检查 - 新增
-    print(f"\n📋 题目重复性校验:")
-    unique_problems = set(problems)
-    duplicate_count = len(problems) - len(unique_problems)
-    if duplicate_count == 0:
-        print(f"  ✅ 所有题目都是唯一的")
-    else:
-        print(f"  ❌ 发现 {duplicate_count} 个重复题目")
-        line_count_valid = False
-
-    # 总结
-    print(f"\n📊 格式校验总结:")
-    if (
-        problem_valid_count == len(problems)
-        and line_count_valid
-        and duplicate_count == 0
-    ):
-        print("🎉 所有校验均通过！")
-    else:
-        if problem_valid_count < len(problems):
-            print(f"⚠️  有 {len(problems) - problem_valid_count} 个题目数学规律需要检查")
-        if not line_count_valid:
-            print("⚠️  输出格式需要调整")
-        if duplicate_count > 0:
-            print(f"⚠️  有 {duplicate_count} 个重复题目需要处理")
-
-    print("=" * 60)
-
-
-# 校验单个题目的数学规律
-def validate_single_problem(problem):
-    """校验单个题目是否符合数学规律"""
-    try:
-        if " + " in problem:
-            # 加法题目校验
-            parts = problem.split(" = ")
-            if len(parts) != 2:
-                return False, "格式错误：缺少等号或等号过多"
-
-            left_part = parts[0]
-            right_answer = int(parts[1])
-
-            operands = left_part.split(" + ")
-            if len(operands) != 2:
-                return False, "格式错误：操作数数量不正确"
-
-            a = int(operands[0])
-            b = int(operands[1])
-
-            # 检查加法结果是否正确
-            if a + b != right_answer:
-                return (
-                    False,
-                    f"计算结果错误：{a} + {b} = {a + b}，但题目显示为 {right_answer}",
-                )
-
-            # 检查加法操作数是否在合理范围内
-            if a < 0 or a > 100:
-                return False, f"操作数a超出范围：{a}"
-            if b < 0 or b > 100:
-                return False, f"操作数b超出范围：{b}"
-            if a + b > 100:
-                return False, f"和超出100：{a} + {b} = {a + b}"
-
-        elif " - " in problem:
-            # 减法题目校验
-            parts = problem.split(" = ")
-            if len(parts) != 2:
-                return False, "格式错误：缺少等号或等号过多"
-
-            left_part = parts[0]
-            right_answer = int(parts[1])
-
-            operands = left_part.split(" - ")
-            if len(operands) != 2:
-                return False, "格式错误：操作数数量不正确"
-
-            a = int(operands[0])
-            b = int(operands[1])
-
-            # 检查减法结果是否正确
-            if a - b != right_answer:
-                return (
-                    False,
-                    f"计算结果错误：{a} - {b} = {a - b}，但题目显示为 {right_answer}",
-                )
-
-            # 检查减法操作数是否在合理范围内
-            if a < 0 or a > 100:
-                return False, f"被减数超出范围：{a}"
-            if b < 0 or b > a:
-                return False, f"减数超出范围：{b}（应小于等于{a}）"
-
-        else:
-            return False, "未知的运算符"
-
-        return True, "通过"
-
-    except Exception as e:
-        return False, f"解析错误：你输入的似乎不是一个正常的算式！\n(错误提示){str(e)}"
-
-
-# 校验交互会话的答案比对
-def validate_interactive_session(test_data):
-    """校验交互会话中的答案比对是否正确"""
-    print("\n" + "=" * 60)
-    print("🔍 测试模式 - 交互会话校验报告")
-    print("=" * 60)
-
-    problems = test_data["problems"]
-    user_answers = test_data["user_answers"]
-    correct_answers = test_data["correct_answers"]
-    judgment_results = test_data["judgment_results"]
-
-    print(f"📊 题目数量: {len(problems)}")
-    print(f"📊 答案记录: {len(user_answers)} 个用户答案")
-
-    # 校验题目本身的数学规律
-    print("\n📋 题目数学规律校验:")
-    problem_valid_count = 0
-    for i, problem in enumerate(problems, 1):
-        is_valid, message = validate_single_problem(problem)
-        if is_valid:
-            problem_valid_count += 1
-            print(f"  ✅ 题目 {i}: 通过")
-        else:
-            print(f"  ❌ 题目 {i}: 失败 - {message}")
-
-    # 校验答案比对逻辑
-    print(f"\n📋 答案比对逻辑校验:")
-    if len(user_answers) == len(correct_answers) == len(judgment_results):
-        correct_judgment_count = 0
-
-        for i in range(len(user_answers)):
-            user_answer = user_answers[i]
-            correct_answer = correct_answers[i]
-            judgment = judgment_results[i]
-
-            # 判断程序是否正确判断了用户答案
-            if user_answer == correct_answer:
-                should_be_correct = True
-            else:
-                should_be_correct = False
-
-            if judgment == should_be_correct:
-                correct_judgment_count += 1
-                print(
-                    f"  ✅ 题目 {i + 1}: 判断正确 (用户: {user_answer}, 正确答案: {correct_answer})"
-                )
-            else:
-                print(
-                    f"  ❌ 题目 {i + 1}: 判断错误 (用户: {user_answer}, 正确答案: {correct_answer}, 程序判断: {judgment})"
-                )
-
-        print(
-            f"\n📊 比对结果: {correct_judgment_count}/{len(user_answers)} 个答案判断正确"
-        )
-
-    else:
-        print("  ❌ 数据不匹配：用户答案、正确答案和判断结果数量不一致")
-
-    # 校验题目重复性 - 新增
-    print(f"\n📋 题目重复性校验:")
-    unique_problems = set(problems)
-    duplicate_count = len(problems) - len(unique_problems)
-    if duplicate_count == 0:
-        print(f"  ✅ 所有题目都是唯一的")
-    else:
-        print(f"  ❌ 发现 {duplicate_count} 个重复题目")
-
-    print("=" * 60)
-
-
-# 获取有效的题目数量
+# 输入验证函数
 def get_valid_problem_count():
     """获取有效的题目数量"""
     print("请设置题目数量（1-100）")
@@ -564,36 +334,119 @@ def get_valid_problem_count():
             print("输入无效，请输入一个有效的数字")
 
 
-# 文件操作函数
-def save_problems_to_file(problems, filename="test.json"):
-    """将题目保存到JSON文件"""
+def get_valid_quescnt():
+    """获取有效的每行题目数"""
     try:
-        with open(filename, "w", encoding="utf-8") as f:
-            json.dump(problems, f, ensure_ascii=False, indent=2)
-        print(f"✅ 题目已成功保存到 {filename}")
-    except Exception as e:
-        print(f"❌ 保存题目失败: {e}")
+        print("你希望每行输出多少道题目？")
+        cnt = int(input("请输入每行题目数（推荐5道，不能低于0道，高于100道）："))
+        if cnt > 0 and cnt < 100:
+            return cnt
+        else:
+            return 5
+
+    except ValueError:
+        print("输入无效，请输入一个有效的数字")
+        return 5
 
 
-def load_problems_from_file(filename="test.json"):
-    """从JSON文件加载题目"""
+def get_student_id():
+    """获取学生ID"""
+    student_id = input("请输入你的学号（直接回车使用默认学号）：").strip()
+    if not student_id:
+        return "default_student"
+    return student_id
+
+
+# 题目显示函数
+def display_problems(problems, show_answers=False):
+    """显示题目列表"""
+    cnt = get_valid_quescnt()
+    print("\n题目列表：")
+    print("=" * 60)
+
+    for i in range(0, len(problems), cnt):
+        line = problems[i : i + cnt]
+        if show_answers:
+            # 显示带答案的题目
+            line_text = "\t\t".join(line)
+        else:
+            # 只显示题目，不显示答案
+            line_without_answers = [problem.split('=')[0] + '= ?' for problem in line]
+            line_text = "\t\t".join(line_without_answers)
+        print(line_text)
+
+    print("=" * 60)
+
+
+# 题目验证函数
+def validate_single_problem(problem):
+    """验证单个题目格式是否正确"""
     try:
-        if not os.path.exists(filename):
-            print(f"⚠️  文件 {filename} 不存在")
-            return None
+        if " + " in problem:
+            # 加法题目验证
+            parts = problem.split(" = ")
+            if len(parts) != 2:
+                return False, "格式错误：缺少等号或等号过多"
 
-        with open(filename, "r", encoding="utf-8") as f:
-            problems = json.load(f)
-        print(f"✅ 从 {filename} 成功加载 {len(problems)} 道题目")
-        return problems
+            left_part = parts[0]
+            right_answer = parts[1]
+
+            operands = left_part.split(" + ")
+            if len(operands) != 2:
+                return False, "格式错误：操作数数量不正确"
+
+            a = int(operands[0])
+            b = int(operands[1])
+
+            # 检查加法操作数是否在合理范围内
+            if a < 0 or a > 100:
+                return False, f"操作数a超出范围：{a}"
+            if b < 0 or b > 100:
+                return False, f"操作数b超出范围：{b}"
+            if a + b > 100:
+                return False, f"和超出100：{a} + {b} = {a + b}"
+
+            # 检查答案是否正确
+            if right_answer and int(right_answer) != a + b:
+                return False, f"答案错误：{a} + {b} = {a + b}，但题目答案为 {right_answer}"
+
+        elif " - " in problem:
+            # 减法题目验证
+            parts = problem.split(" = ")
+            if len(parts) != 2:
+                return False, "格式错误：缺少等号或等号过多"
+
+            left_part = parts[0]
+            right_answer = parts[1]
+
+            operands = left_part.split(" - ")
+            if len(operands) != 2:
+                return False, "格式错误：操作数数量不正确"
+
+            a = int(operands[0])
+            b = int(operands[1])
+
+            # 检查减法操作数是否在合理范围内
+            if a < 0 or a > 100:
+                return False, f"被减数超出范围：{a}"
+            if b < 0 or b > a:
+                return False, f"减数超出范围：{b}（应小于等于{a}）"
+
+            # 检查答案是否正确
+            if right_answer and int(right_answer) != a - b:
+                return False, f"答案错误：{a} - {b} = {a - b}，但题目答案为 {right_answer}"
+
+        else:
+            return False, "未知的运算符"
+
+        return True, "通过"
+
     except Exception as e:
-        print(f"❌ 加载题目失败: {e}")
-        return None
+        return False, f"解析错误：{str(e)}"
 
 
-# 验证手动输入的题目
-def validate_manual_problems(problems):
-    """验证手动输入的题目，返回有效题目和无效题目"""
+def validate_problems(problems):
+    """验证题目列表，返回有效题目和无效题目"""
     valid_problems = []
     invalid_problems = []
 
@@ -607,11 +460,56 @@ def validate_manual_problems(problems):
     return valid_problems, invalid_problems
 
 
-# 老师模式
-def teacher_mode():
-    """老师模式：出题功能"""
+# 自动批改函数
+def auto_grade_answers(homework_problems, student_answers):
+    """自动批改学生答案"""
+    correct_count = 0
+    total_count = len(homework_problems)
+    grade_details = {}
+    
+    for i, problem in enumerate(homework_problems):
+        # 提取正确答案
+        correct_answer = int(problem.split('=')[1].strip())
+        
+        # 获取学生答案
+        student_answer_str = student_answers.get(str(i), "未作答")
+        
+        # 判断是否正确
+        try:
+            student_answer = int(student_answer_str)
+            is_correct = (student_answer == correct_answer)
+            if is_correct:
+                correct_count += 1
+        except (ValueError, TypeError):
+            is_correct = False
+        
+        grade_details[str(i)] = {
+            'problem': problem,
+            'student_answer': student_answer_str,
+            'correct_answer': correct_answer,
+            'is_correct': is_correct
+        }
+    
+    score = correct_count
+    total = total_count
+    
+    grade_data = {
+        "score": score,
+        "total": total,
+        "correct_count": correct_count,
+        "percentage": (score / total) * 100 if total > 0 else 0,
+        "details": grade_details,
+        "grading_method": "auto"
+    }
+    
+    return grade_data
+
+
+# 老师模式功能
+def teacher_create_homework():
+    """老师创建作业"""
     print("\n" + "=" * 50)
-    print("👨‍🏫 老师模式 - 题目管理")
+    print("👨‍🏫 创建新作业")
     print("=" * 50)
 
     all_problems = []
@@ -620,7 +518,7 @@ def teacher_mode():
         print("\n请选择出题方式：")
         print("1. 手动输入题目")
         print("2. 自动生成题目")
-        print("3. 完成出题并保存")
+        print("3. 完成出题")
 
         try:
             choice = int(input("请输入选项代号（1-3）："))
@@ -634,16 +532,14 @@ def teacher_mode():
                 manual_problems = []
                 while True:
                     problem = input("请输入题目: ").strip()
-                    if problem.lower() == "done":
+                    if problem.lower() == 'done':
                         break
                     if problem:
                         manual_problems.append(problem)
 
                 # 验证手动输入的题目
                 if manual_problems:
-                    valid_problems, invalid_problems = validate_manual_problems(
-                        manual_problems
-                    )
+                    valid_problems, invalid_problems = validate_problems(manual_problems)
 
                     # 显示验证结果
                     if valid_problems:
@@ -678,24 +574,21 @@ def teacher_mode():
                 print(f"📊 当前总题目数: {len(all_problems)}")
 
             elif choice == 3:
-                # 完成出题并保存
+                # 完成出题
                 if not all_problems:
                     print("❌ 还没有添加任何题目，请先添加题目")
                     continue
 
-                print(f"\n📊 最终题目集 ({len(all_problems)} 道):")
-                for i, problem in enumerate(all_problems, 1):
-                    print(f"  {i}. {problem}")
+                print(f"\n📊 最终作业题目 ({len(all_problems)} 道):")
+                display_problems(all_problems, show_answers=True)
 
-                print("\n是否保存题目到 test.json？")
-                save_choice = input("请输入选择（yes/no）：").lower().strip()
-                if save_choice in ["yes", "y", "是"]:
-                    save_problems_to_file(all_problems)
-                    print("✅ 题目保存完成，退出老师模式")
-                    break
-                else:
-                    print("❌ 题目未保存，退出老师模式")
-                    break
+                # 保存作业
+                homework_id = homework_manager.save_homework(all_problems)
+                if homework_id:
+                    print(f"\n📝 作业创建成功！")
+                    print(f"📋 作业ID: {homework_id}")
+                    print("请将作业ID告知学生")
+                break
             else:
                 print("❌ 无效选择，请输入1-3")
 
@@ -705,85 +598,509 @@ def teacher_mode():
             print(f"❌ 发生错误: {e}")
 
 
-# 学生模式
-def student_mode():
-    """学生模式：答题功能"""
-    print("\n" + "=" * 50)
-    print("👨‍🎓 学生模式 - 答题练习")
-    print("=" * 50)
-
-    # 尝试从文件加载题目
-    problems = load_problems_from_file()
-
-    # 如果文件不存在或加载失败，自动生成题目
-    if not problems:
-        print("📝 自动生成题目...")
-        count = get_valid_problem_count()
-        problems = generate_mixed_problems(count)
-
-    error_problems = []
-
-    # 进入交互答题模式
-    interactive_quiz(problems, error_problems)
-
-
-# 获取运行模式选择
-def get_run_mode():
-    """获取运行模式选择"""
-    print("欢迎使用随机算术生成器！")
-    print("请选择运行模式：")
-    print("1. 老师模式（出题）")
-    print("2. 学生模式（答题）")
-    print("3. 测试模式（增加输出校验）")
-
+def teacher_select_ungraded_answer():
+    """老师选择要批改的未批改答案"""
+    ungraded_list = homework_manager.get_ungraded_answers_list()
+    
+    if not ungraded_list:
+        print("✅ 目前没有需要批改的作业")
+        return None
+    
+    print(f"\n发现有 {len(ungraded_list)} 份未批改的作业：")
+    print("-" * 60)
+    
+    for i, answer_data in enumerate(ungraded_list, 1):
+        print(f"{i}. 作业: {answer_data['homework_id']}")
+        print(f"   学生: {answer_data['student_id']}")
+        print(f"   题目数: {answer_data['problem_count']}")
+        print(f"   提交时间: {answer_data['submitted_at']}")
+        print()
+    
     while True:
         try:
-            choice = int(input("请输入选项代号（1-3）："))
-            if choice in [1, 2, 3]:
-                return choice
+            choice = int(input(f"请选择要批改的作业 (1-{len(ungraded_list)})，输入0返回: "))
+            if choice == 0:
+                return None
+            elif 1 <= choice <= len(ungraded_list):
+                return ungraded_list[choice - 1]
             else:
-                print("请输入1-3来选择运行模式")
+                print("❌ 无效选择，请重新输入")
         except ValueError:
-            print("输入无效，请输入1-3来选择运行模式")
+            print("❌ 输入无效，请输入数字")
+
+
+def teacher_manual_grade(answer_data):
+    """老师手动批改作业"""
+    homework_id = answer_data['homework_id']
+    student_id = answer_data['student_id']
+    homework = homework_manager.load_homework(homework_id)
+    
+    if not homework:
+        print(f"❌ 找不到对应的作业: {homework_id}")
+        return
+    
+    print(f"\n📝 手动批改作业: {homework_id}")
+    print(f"👨‍🎓 学生: {student_id}")
+    print(f"📊 题目数量: {len(homework['problems'])}")
+    
+    correct_count = 0
+    total_count = len(homework['problems'])
+    grade_details = {}
+    
+    print("\n开始批改（输入 'c' 表示正确，其他输入表示错误）:")
+    print("-" * 50)
+    
+    for i, problem in enumerate(homework['problems']):
+        # 提取正确答案
+        correct_answer = int(problem.split('=')[1].strip())
+        
+        # 获取学生答案
+        student_answer = answer_data['answers'].get(str(i), "未作答")
+        
+        print(f"\n{i+1}. 题目: {problem.split('=')[0]}= ?")
+        print(f"   学生答案: {student_answer}")
+        print(f"   正确答案: {correct_answer}")
+        
+        # 老师判断
+        while True:
+            judgment = input("   批改结果 (c=正确, 其他=错误): ").strip().lower()
+            if judgment == 'c':
+                is_correct = True
+                correct_count += 1
+                print("   ✅ 标记为正确")
+                break
+            else:
+                is_correct = False
+                print("   ❌ 标记为错误")
+                break
+        
+        grade_details[str(i)] = {
+            'problem': problem,
+            'student_answer': student_answer,
+            'correct_answer': correct_answer,
+            'is_correct': is_correct,
+            'teacher_judgment': True
+        }
+    
+    # 计算得分
+    score = correct_count
+    
+    grade_data = {
+        "score": score,
+        "total": total_count,
+        "correct_count": correct_count,
+        "percentage": (score / total_count) * 100,
+        "details": grade_details,
+        "grading_method": "manual"
+    }
+    
+    # 显示批改结果
+    print(f"\n📊 批改完成！")
+    print(f"得分: {score}/{total_count} ({grade_data['percentage']:.1f}%)")
+    
+    # 保存成绩
+    homework_manager.save_grade(homework_id, student_id, grade_data)
+
+
+def teacher_auto_grade(answer_data):
+    """老师自动批改作业"""
+    homework_id = answer_data['homework_id']
+    student_id = answer_data['student_id']
+    homework = homework_manager.load_homework(homework_id)
+    
+    if not homework:
+        print(f"❌ 找不到对应的作业: {homework_id}")
+        return
+    
+    print(f"\n🤖 自动批改作业: {homework_id}")
+    print(f"👨‍🎓 学生: {student_id}")
+    
+    # 自动批改
+    grade_data = auto_grade_answers(homework['problems'], answer_data['answers'])
+    
+    # 显示批改详情
+    print("\n📋 批改详情:")
+    print("-" * 50)
+    
+    for i in range(len(homework['problems'])):
+        detail = grade_data['details'][str(i)]
+        status = "✅ 正确" if detail['is_correct'] else "❌ 错误"
+        print(f"{i+1}. {detail['problem']} | 学生答案: {detail['student_answer']} | {status}")
+    
+    print(f"\n📊 自动批改完成！")
+    print(f"得分: {grade_data['score']}/{grade_data['total']} ({grade_data['percentage']:.1f}%)")
+    
+    # 保存成绩
+    homework_manager.save_grade(homework_id, student_id, grade_data)
+
+
+def teacher_grade_homework():
+    """老师批改作业"""
+    print("\n" + "=" * 50)
+    print("👨‍🏫 批改作业")
+    print("=" * 50)
+
+    # 选择要批改的作业
+    answer_data = teacher_select_ungraded_answer()
+    if not answer_data:
+        return
+    
+    # 选择批改方式
+    print("\n请选择批改方式：")
+    print("1. 手动批改")
+    print("2. 自动批改")
+    
+    while True:
+        try:
+            choice = int(input("请输入选项代号（1-2）："))
+            if choice == 1:
+                teacher_manual_grade(answer_data)
+                break
+            elif choice == 2:
+                teacher_auto_grade(answer_data)
+                break
+            else:
+                print("❌ 无效选择，请输入1-2")
+        except ValueError:
+            print("❌ 输入无效，请输入数字1-2")
+
+
+def teacher_view_grades():
+    """老师查看成绩"""
+    print("\n" + "=" * 50)
+    print("👨‍🏫 查看成绩")
+    print("=" * 50)
+    
+    all_grades = homework_manager.load_all_grades()
+    
+    if not all_grades:
+        print("暂无成绩记录")
+        return
+        
+    # 按作业分组
+    homework_grades = {}
+    for grade_key, grade_data in all_grades.items():
+        homework_id = grade_data['homework_id']
+        if homework_id not in homework_grades:
+            homework_grades[homework_id] = []
+        homework_grades[homework_id].append(grade_data)
+    
+    for homework_id, grades in homework_grades.items():
+        print(f"\n📋 作业: {homework_id}")
+        print("-" * 40)
+        for grade in grades:
+            score = grade['grade_data']['score']
+            total = grade['grade_data']['total']
+            percentage = grade['grade_data'].get('percentage', (score/total)*100)
+            student_id = grade['student_id']
+            graded_at = grade['graded_at']
+            grading_method = grade['grade_data'].get('grading_method', 'unknown')
+            method_text = "手动" if grading_method == "manual" else "自动"
+            
+            print(f"👨‍🎓 {student_id}: {score}/{total} ({percentage:.1f}%) - {method_text}批改 - {graded_at}")
+
+
+def teacher_mode():
+    """老师主菜单"""
+    while True:
+        print("\n" + "=" * 50)
+        print("👨‍🏫 老师模式")
+        print("=" * 50)
+        print("1. 创建新作业")
+        print("2. 批改作业")
+        print("3. 查看成绩")
+        print("4. 返回主菜单")
+        
+        try:
+            choice = int(input("请选择操作（1-4）："))
+            
+            if choice == 1:
+                teacher_create_homework()
+            elif choice == 2:
+                teacher_grade_homework()
+            elif choice == 3:
+                teacher_view_grades()
+            elif choice == 4:
+                break
+            else:
+                print("❌ 无效选择，请输入1-4")
+                
+        except ValueError:
+            print("❌ 输入无效，请输入数字1-4")
+        except Exception as e:
+            print(f"❌ 发生错误: {e}")
+
+
+# 学生模式功能
+def student_select_homework():
+    """学生选择要完成的作业"""
+    homework_list = homework_manager.get_available_homework_list()
+    
+    if not homework_list:
+        print("❌ 目前没有可用的作业")
+        return None
+    
+    print(f"\n发现有 {len(homework_list)} 份作业：")
+    print("-" * 60)
+    
+    for i, homework in enumerate(homework_list, 1):
+        print(f"{i}. 作业ID: {homework['id']}")
+        print(f"   题目数量: {homework['problem_count']}")
+        print(f"   创建时间: {homework['created_at']}")
+        print()
+    
+    while True:
+        try:
+            choice = int(input(f"请选择要完成的作业 (1-{len(homework_list)})，输入0返回: "))
+            if choice == 0:
+                return None
+            elif 1 <= choice <= len(homework_list):
+                return homework_list[choice - 1]
+            else:
+                print("❌ 无效选择，请重新输入")
+        except ValueError:
+            print("❌ 输入无效，请输入数字")
+
+
+def student_do_homework():
+    """学生完成老师布置的作业"""
+    print("\n" + "=" * 50)
+    print("👨‍🎓 完成老师布置的作业")
+    print("=" * 50)
+    
+    student_id = get_student_id()
+    
+    # 选择作业
+    homework_data = student_select_homework()
+    if not homework_data:
+        return
+        
+    homework_id = homework_data['id']
+    problems = homework_data['problems']
+    
+    print(f"\n📋 作业: {homework_id}")
+    print(f"题目数量: {len(problems)}")
+    print(f"创建时间: {homework_data['created_at']}")
+    
+    # 显示题目（不带答案）
+    display_problems(problems, show_answers=False)
+    
+    # 学生答题
+    print("\n请开始答题：")
+    answers = {}
+    
+    for i, problem in enumerate(problems):
+        problem_text = problem.split('=')[0] + '='
+        while True:
+            try:
+                answer = input(f"{i+1}. {problem_text} ").strip()
+                if answer:
+                    # 验证输入是否为数字
+                    int(answer)  # 如果转换失败会抛出ValueError
+                    answers[str(i)] = answer
+                    break
+                else:
+                    print("⚠️  答案不能为空，请重新输入")
+            except ValueError:
+                print("⚠️  请输入有效的数字")
+    
+    # 提交答案
+    print("\n是否提交答案？")
+    confirm = input("请输入 yes 确认提交，其他输入将取消提交: ").lower().strip()
+    if confirm in ['yes', 'y', '是']:
+        if homework_manager.save_answers(homework_id, answers, student_id):
+            print("✅ 答案已提交，请等待老师批改")
+        else:
+            print("❌ 提交失败，请重试")
+    else:
+        print("❌ 已取消提交")
+
+
+def student_practice():
+    """学生自主练习"""
+    print("\n" + "=" * 50)
+    print("👨‍🎓 自主练习")
+    print("=" * 50)
+    
+    # 生成练习题
+    count = get_valid_problem_count()
+    problems = generate_mixed_problems(count)
+    
+    print("\n练习题目：")
+    display_problems(problems, show_answers=False)
+    
+    # 学生答题
+    print("\n请开始答题：")
+    answers = {}
+    correct_count = 0
+    
+    for i, problem in enumerate(problems):
+        problem_text = problem.split('=')[0] + '='
+        correct_answer = int(problem.split('=')[1].strip())
+        
+        while True:
+            try:
+                answer = input(f"{i+1}. {problem_text} ").strip()
+                if answer:
+                    student_answer = int(answer)
+                    answers[str(i)] = student_answer
+                    
+                    # 自主练习立即反馈
+                    if student_answer == correct_answer:
+                        print("   ✅ 正确！")
+                        correct_count += 1
+                    else:
+                        print(f"   ❌ 错误，正确答案是: {correct_answer}")
+                    break
+                else:
+                    print("⚠️  答案不能为空，请重新输入")
+            except ValueError:
+                print("⚠️  请输入有效的数字")
+    
+    # 显示练习结果
+    print(f"\n📊 练习完成！")
+    print(f"得分: {correct_count}/{len(problems)}")
+    
+    if correct_count == len(problems):
+        print("🎉 太棒了！全部答对了！")
+    elif correct_count >= len(problems) * 0.8:
+        print("👍 做得很好！")
+    elif correct_count >= len(problems) * 0.6:
+        print("💪 还不错，继续加油！")
+    else:
+        print("📚 需要多加练习哦！")
+
+
+def student_view_grades():
+    """学生查看成绩"""
+    print("\n" + "=" * 50)
+    print("👨‍🎓 查看我的成绩")
+    print("=" * 50)
+    
+    student_id = get_student_id()
+    grades = homework_manager.load_student_grades(student_id)
+    
+    if not grades:
+        print("暂无成绩记录")
+        return
+        
+    print(f"学号: {student_id}")
+    print(f"作业数量: {len(grades)}")
+    print("\n成绩详情:")
+    print("-" * 40)
+    
+    for homework_id, grade_data in grades.items():
+        score = grade_data['grade_data']['score']
+        total = grade_data['grade_data']['total']
+        percentage = grade_data['grade_data'].get('percentage', (score / total) * 100)
+        graded_at = grade_data['graded_at']
+        grading_method = grade_data['grade_data'].get('grading_method', 'unknown')
+        method_text = "手动批改" if grading_method == "manual" else "自动批改"
+        
+        print(f"📋 {homework_id}: {score}/{total} ({percentage:.1f}%) - {method_text} - {graded_at}")
+
+
+def student_mode():
+    """学生主菜单"""
+    while True:
+        print("\n" + "=" * 50)
+        print("👨‍🎓 学生模式")
+        print("=" * 50)
+        print("1. 完成老师布置的作业")
+        print("2. 自主练习")
+        print("3. 查看我的成绩")
+        print("4. 返回主菜单")
+        
+        try:
+            choice = int(input("请选择操作（1-4）："))
+            
+            if choice == 1:
+                student_do_homework()
+            elif choice == 2:
+                student_practice()
+            elif choice == 3:
+                student_view_grades()
+            elif choice == 4:
+                break
+            else:
+                print("❌ 无效选择，请输入1-4")
+                
+        except ValueError:
+            print("❌ 输入无效，请输入数字1-4")
+        except Exception as e:
+            print(f"❌ 发生错误: {e}")
+
+
+# 自动检测模式
+def auto_detect_mode():
+    """自动检测模式并提示用户"""
+    print("\n" + "=" * 50)
+    print("🔍 自动检测模式")
+    print("=" * 50)
+    
+    # 检查是否有未批改的作业
+    ungraded_answers = homework_manager.load_ungraded_answers()
+    
+    # 检查是否有作业
+    all_homework = homework_manager.load_all_homework()
+    
+    # 检查是否有成绩
+    all_grades = homework_manager.load_all_grades()
+    
+    if ungraded_answers:
+        print(f"⚠️  发现有 {len(ungraded_answers)} 份未批改的作业")
+        print("建议老师进入老师模式进行批改")
+        
+    if all_homework and not ungraded_answers and not all_grades:
+        print("📝 发现有布置的作业，但还没有学生提交")
+        print("建议学生进入学生模式完成作业")
+        
+    if all_grades:
+        print("📊 发现已有批改完成的作业")
+        print("学生可以查看成绩，老师可以查看统计")
+    
+    if not all_homework and not ungraded_answers and not all_grades:
+        print("🔍 未检测到任何作业或成绩记录")
+        print("老师可以创建作业，学生可以进行自主练习")
 
 
 # 主程序
 def main():
     """主控制流程"""
     try:
-        # 获取运行模式
-        mode = get_run_mode()
-        print("=" * 50)
+        while True:
+            print("\n" + "=" * 50)
+            print("🏫 算术练习系统")
+            print("=" * 50)
+            print("1. 老师模式")
+            print("2. 学生模式")
+            print("3. 自动检测模式")
+            print("4. 退出系统")
+            
+            try:
+                choice = int(input("请选择模式（1-4）："))
+                
+                if choice == 1:
+                    teacher_mode()
+                elif choice == 2:
+                    student_mode()
+                elif choice == 3:
+                    auto_detect_mode()
+                elif choice == 4:
+                    print("\n感谢使用算术练习系统，再见！")
+                    break
+                else:
+                    print("❌ 无效选择，请输入1-4")
+                    
+            except ValueError:
+                print("❌ 输入无效，请输入数字1-4")
+            except Exception as e:
+                print(f"❌ 发生错误: {e}")
 
-        if mode == 1:
-            # 老师模式
-            teacher_mode()
-        elif mode == 2:
-            # 学生模式
-            student_mode()
-        elif mode == 3:
-            # 测试模式（兼容原有功能）
-            print("🔍 测试模式")
-            count = get_valid_problem_count()
-            problems = generate_mixed_problems(count)
-
-            print("\n请选择输出方式：")
-            print("1. 直接输出所有题目")
-            print("2. 交互式答题模式")
-
-            choice = int(input("请输入选项代号（1或2）："))
-            if choice == 1:
-                direct_output(problems, test_mode=True)
-            elif choice == 2:
-                error_problems = []
-                interactive_quiz(problems, error_problems, test_mode=True)
-
-        print("\n程序已退出，感谢您的使用！")
-
+    except KeyboardInterrupt:
+        print("\n\n程序被用户中断")
     except Exception as e:
         print(f"\n❌ 程序发生错误：{e}")
-        print("程序将按默认配置运行：学生模式")
-        student_mode()
 
 
 if __name__ == "__main__":
