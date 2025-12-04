@@ -23,3 +23,7 @@ $RECYCLE.BIN/
 # Windows shortcuts
 *.lnk
 /*.json
+.venv
+*.pyc
+*.xml
+.idea
