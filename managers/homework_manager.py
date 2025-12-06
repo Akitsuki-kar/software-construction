@@ -1,5 +1,6 @@
 import json
 import os
+import random
 from datetime import datetime
 
 # 作业管理器类 - 新增：用于管理作业和成绩
@@ -8,32 +9,39 @@ class HomeworkManager:
         self.homework_file = "homework.json"
         self.answers_file = "answers.json"
         self.grades_file = "grades.json"
+        self.homeworks = self.load_all_homework()
 
-    def save_homework(self, problems, homework_id=None, deadline=None):
-        """保存作业题目"""
-        if homework_id is None:
-            homework_id = f"HW_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-        
-        homework = {
-            "id": homework_id,
-            "problems": problems,
-            "created_at": datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            "deadline": deadline
-        }
-        
-        # 读取现有作业
-        all_homework = self.load_all_homework()
-        all_homework[homework_id] = homework
-        
-        # 保存到文件
+    def save_homework(self, problems, deadline=None, homework_id=None):
+        """保存作业到JSON文件"""
+        try:
+            # 如果没有提供作业ID，则生成一个
+            if not homework_id:
+                homework_id = f"HW_{datetime.now().strftime('%Y%m%d%H%M%S')}_{random.randint(1000, 9999)}"
+            
+            homework_data = {
+                "id": homework_id,
+                "problems": problems,
+                "problem_count": len(problems),
+                "deadline": deadline,
+                "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            }
+            
+            self.homeworks[homework_id] = homework_data
+            self._save_homework_data()
+            return homework_id
+            
+        except Exception as e:
+            print(f"保存作业时出错: {e}")
+            return None
+
+    def _save_homework_data(self):
+        """保存作业数据到文件"""
         try:
             with open(self.homework_file, 'w', encoding='utf-8') as f:
-                json.dump(all_homework, f, ensure_ascii=False, indent=2)
-            print(f"✅ 作业已保存，作业ID: {homework_id}")
-            return homework_id
+                json.dump(self.homeworks, f, ensure_ascii=False, indent=2)
         except Exception as e:
-            print(f"❌ 保存作业失败: {e}")
-            return None
+            print(f"保存作业数据时出错: {e}")
+            raise
 
     def load_homework(self, homework_id):
         """加载特定作业"""
@@ -85,8 +93,22 @@ class HomeworkManager:
 
     def update_homework_problems(self, homework_id, problems):
         """更新作业题目"""
+        try:
             # 验证新题目
-            
+            all_homework = self.load_all_homework()
+            if homework_id in all_homework:
+                all_homework[homework_id]['problems'] = problems
+                all_homework[homework_id]['problem_count'] = len(problems)
+                with open(self.homework_file, 'w', encoding='utf-8') as f:
+                    json.dump(all_homework, f, ensure_ascii=False, indent=2)
+                print(f"✅ 作业 {homework_id} 的题目已更新")
+                return True
+            else:
+                print(f"❌ 找不到作业: {homework_id}")
+                return False
+        except Exception as e:
+            print(f"❌ 更新作业题目失败: {e}")
+            return False
 
     def delete_homework(self, homework_id):
         """删除作业"""

@@ -1,6 +1,7 @@
 from utils.input_utils import get_valid_problem_count, get_student_id
 from utils.display_utils import display_problems
 from generators.problem_generator import generate_mixed_problems
+from models.operation_base import OperationBase
 
 
 def student_select_homework(homework_manager):
@@ -98,9 +99,26 @@ def student_practice(problem_manager):
     print("👨‍🎓 自主练习")
     print("=" * 50)
     
+    print("请选择练习题目来源：")
+    print("1. 系统随机生成")
+    print("2. 从题库中抽取")
+    
+    try:
+        source_choice = int(input("请选择（1-2）："))
+    except ValueError:
+        source_choice = 1  # 默认选择系统生成
+    
     # 生成练习题
     count = get_valid_problem_count()
-    problems = generate_mixed_problems(count)
+    
+    if source_choice == 2:
+        # 从题库中抽取
+        operation_base = OperationBase()
+        operations = operation_base.get_random_operations(count)
+        problems = [str(op) for op in operations]
+    else:
+        # 系统随机生成
+        problems = generate_mixed_problems(count)
     
     print("\n练习题目：")
     display_problems(problems, show_answers=False)
@@ -176,32 +194,128 @@ def student_view_grades(homework_manager):
         print(f"📋 {homework_id}: {score}/{total} ({percentage:.1f}%) - {method_text} - {graded_at}")
 
 
+def student_export_to_excel(homework_manager, student_id):
+    """学生导出自己的作业和成绩到Excel"""
+    try:
+        import pandas as pd
+        import os
+        from datetime import datetime
+        
+        print("\n" + "=" * 50)
+        print("📤 导出到Excel")
+        print("=" * 50)
+        
+        # 创建导出目录
+        export_dir = "exports"
+        if not os.path.exists(export_dir):
+            os.makedirs(export_dir)
+        
+        # 导出个人成绩数据
+        all_grades = homework_manager.load_all_grades()
+        personal_grades = []
+        
+        for grade_key, grade_data in all_grades.items():
+            if grade_data['student_id'] == student_id:
+                personal_grades.append({
+                    '作业ID': grade_data['homework_id'],
+                    '学生ID': grade_data['student_id'],
+                    '得分': grade_data['grade_data']['score'],
+                    '总分': grade_data['grade_data']['total'],
+                    '百分比': f"{grade_data['grade_data']['percentage']:.1f}%",
+                    '批改方式': '手动' if grade_data['grade_data']['grading_method'] == 'manual' else '自动',
+                    '批改时间': grade_data['graded_at']
+                })
+        
+        if personal_grades:
+            df_grades = pd.DataFrame(personal_grades)
+            grades_filename = f"{export_dir}/个人成绩_{student_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+            df_grades.to_excel(grades_filename, index=False)
+            print(f"✅ 个人成绩已导出到: {grades_filename}")
+        else:
+            print("❌ 没有个人成绩数据可导出")
+            
+        # 导出个人提交的作业答案
+        all_answers = homework_manager.load_all_answers()
+        personal_answers = []
+        
+        for answer_key, answer_data in all_answers.items():
+            if answer_data['student_id'] == student_id:
+                personal_answers.append({
+                    '作业ID': answer_data['homework_id'],
+                    '学生ID': answer_data['student_id'],
+                    '提交时间': answer_data['submitted_at'],
+                    '答案详情': str(answer_data['answers'])
+                })
+        
+        if personal_answers:
+            df_answers = pd.DataFrame(personal_answers)
+            answers_filename = f"{export_dir}/个人答案_{student_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+            df_answers.to_excel(answers_filename, index=False)
+            print(f"✅ 个人答案已导出到: {answers_filename}")
+        else:
+            print("❌ 没有个人答案数据可导出")
+            
+    except ImportError:
+        print("❌ 未安装pandas库，无法导出到Excel。请运行: pip install pandas openpyxl")
+    except Exception as e:
+        print(f"❌ 导出过程中发生错误: {e}")
+
+
+def student_view_available_homework(homework_manager):
+    """学生查看可做的作业"""
+    print("\n" + "=" * 50)
+    print("📋 可做的作业")
+    print("=" * 50)
+    
+    homework_list = homework_manager.get_available_homework_list()
+    
+    if not homework_list:
+        print("❌ 目前没有可用的作业")
+        return
+    
+    print(f"\n发现有 {len(homework_list)} 份作业：")
+    print("-" * 60)
+    
+    for i, homework in enumerate(homework_list, 1):
+        deadline_info = f"截止: {homework['deadline']}" if homework['deadline'] else "无截止时间"
+        print(f"{i}. 作业ID: {homework['id']}")
+        print(f"   题目数量: {homework['problem_count']}")
+        print(f"   创建时间: {homework['created_at']}")
+        print(f"   {deadline_info}")
+        print()
+
+
 def student_mode(problem_manager, homework_manager):
     """学生主菜单"""
+    student_id = get_student_id()
+    
     while True:
         print("\n" + "=" * 50)
         print("👨‍🎓 学生模式")
         print("=" * 50)
-        print("1. 完成老师布置的作业")
-        print("2. 自主练习")
-        print("3. 查看我的成绩")
-        print("4. 返回主菜单")
+        print("1. 查看可做的作业")
+        print("2. 做作业")
+        print("3. 查看成绩")
+        print("4. 导出个人数据到Excel")
+        print("5. 返回主菜单")
         
         try:
-            choice = int(input("请选择操作（1-4）："))
+            choice = int(input("请选择操作（1-5）："))
             
             if choice == 1:
-                student_do_homework(problem_manager, homework_manager)
+                student_view_available_homework(homework_manager)
             elif choice == 2:
-                student_practice(problem_manager)
+                student_do_homework(homework_manager, student_id)
             elif choice == 3:
-                student_view_grades(homework_manager)
+                student_view_grades(homework_manager, student_id)
             elif choice == 4:
+                student_export_to_excel(homework_manager, student_id)
+            elif choice == 5:
                 break
             else:
-                print("❌ 无效选择，请输入1-4")
+                print("❌ 无效选择，请输入1-5")
                 
         except ValueError:
-            print("❌ 输入无效，请输入数字1-4")
+            print("❌ 输入无效，请输入数字1-5")
         except Exception as e:
             print(f"❌ 发生错误: {e}")

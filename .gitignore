@@ -27,3 +27,5 @@ $RECYCLE.BIN/
 *.pyc
 *.xml
 .idea
+*.csv
+exports/
