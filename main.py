@@ -1,12 +1,5 @@
-import random
-import json
 import os
-from datetime import datetime
 from managers import ProblemManager, HomeworkManager
-from generators import generate_addition_problems, generate_subtraction_problems, generate_mixed_problems
-from validators import validate_single_problem, validate_problems
-from utils import get_valid_problem_count, get_valid_quescnt, get_student_id, get_deadline_input, display_problems
-from grading import auto_grade_answers
 from modes import teacher_mode, student_mode, auto_detect_mode
 
 # 创建全局管理器实例
@@ -17,6 +10,7 @@ def main():
     """主控制流程"""
     try:
         while True:
+            os.system('cls' if os.name == 'nt' else 'clear')  # 清屏
             print("\n" + "=" * 50)
             print("🏫 算术练习系统")
             print("=" * 50)
@@ -39,11 +33,14 @@ def main():
                     break
                 else:
                     print("❌ 无效选择，请输入1-4")
+                    input("按回车键继续...")  # 等待用户确认
                     
             except ValueError:
                 print("❌ 输入无效，请输入数字1-4")
+                input("按回车键继续...")  # 等待用户确认
             except Exception as e:
                 print(f"❌ 发生错误: {e}")
+                input("按回车键继续...")  # 等待用户确认
 
     except KeyboardInterrupt:
         print("\n\n程序被用户中断")

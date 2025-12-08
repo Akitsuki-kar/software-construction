@@ -1,6 +1,3 @@
-import random
-
-
 # 题目管理器类 - 用于管理题目生成和去重
 class ProblemManager:
     def __init__(self):

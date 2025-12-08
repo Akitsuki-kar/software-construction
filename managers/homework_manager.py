@@ -321,7 +321,7 @@ class HomeworkManager:
                     # 将答案标记为未批改
                     self.mark_answers_as_ungraded(homework_id, student_id)
                     
-                    print(f"✅ 成绩记录已删除")
+                    print("✅ 成绩记录已删除")
                     return True
                 except Exception as e:
                     print(f"❌ 删除成绩失败: {e}")
@@ -330,7 +330,7 @@ class HomeworkManager:
                 print("❌ 已取消删除")
                 return False
         else:
-            print(f"❌ 找不到对应的成绩记录")
+            print("❌ 找不到对应的成绩记录")
             return False
 
     def mark_answers_as_ungraded(self, homework_id, student_id):

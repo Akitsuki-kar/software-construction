@@ -1,6 +1,6 @@
 from models.binary_operation import AdditionOperation, SubtractionOperation
 
-
+# 新增：OperationBase类，用于构建算式基（题库）
 class OperationBase:
     """算式基类，用于管理题库"""
     
@@ -32,6 +32,11 @@ class OperationBase:
                         elif op_type == "subtraction":
                             operation = SubtractionOperation(left, right)
                         else:
+                            continue
+                        
+                        # 验证计算结果是否正确
+                        if operation.calculate() != result:
+                            print(f"警告: 发现不一致的运算结果 {operation} (期望: {result}, 实际: {operation.calculate()})")
                             continue
                         
                         # 检查是否重复
@@ -73,7 +78,7 @@ class OperationBase:
         attempts = 0
         max_attempts = count * 10  # 防止无限循环
         
-        while attempts < max_attempts:
+        while len(self.operations) < count and attempts < max_attempts:
             op_type = random.choice(['+', '-'])
             if op_type == '+':
                 a = random.randint(0, 100)
@@ -83,7 +88,7 @@ class OperationBase:
                 a = random.randint(0, 100)
                 b = random.randint(0, a)
                 operation = SubtractionOperation(a, b)
-            print(operation)
+            
             # 检查是否重复
             if not self.is_duplicate(operation):
                 self.operations.append(operation)
