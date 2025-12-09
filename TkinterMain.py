@@ -633,6 +633,9 @@ class ArithmeticPracticeGUI:
 5. 31 + 42 = 73"""
 
         text_area.insert(tk.END, example)
+        
+        # 导入验证函数
+        from validators.problem_validator import validate_problems
 
         def submit():
             content = text_area.get("1.0", tk.END).strip()
@@ -640,10 +643,16 @@ class ArithmeticPracticeGUI:
                 messagebox.showwarning("警告", "请输入题目内容")
                 return
 
-            lines = [line.strip() for line in content.split("\n") if line.strip()]
+            lines = content.split("\n")
+            problems_with_lines = []
             problems = []
+            line_numbers = []
 
-            for line in lines:
+            for line_num, line in enumerate(lines, 1):
+                line = line.strip()
+                if not line:
+                    continue
+                    
                 # 跳过示例行
                 if (
                     line.startswith("示例：")
@@ -651,22 +660,44 @@ class ArithmeticPracticeGUI:
                     and "示例" in content
                 ):
                     continue
+                    
+                original_line = line
                 # 移除行号
                 if ". " in line:
                     line = line.split(". ", 1)[1]
+                    
+                problems_with_lines.append((original_line, line, line_num))
                 problems.append(line)
+                line_numbers.append(line_num)
 
             if not problems:
                 messagebox.showwarning("警告", "没有有效的题目")
                 return
 
-            self.finalize_homework_creation(problems, dialog)
+            # 验证题目
+            valid_problems, invalid_problems_with_msg = validate_problems(problems)
+            
+            # 收集无效题目的行号和错误信息
+            invalid_lines = []
+            if invalid_problems_with_msg:
+                for i, (problem, error_msg) in enumerate(invalid_problems_with_msg):
+                    # 找到对应的原始行号
+                    original_line, _, line_num = problems_with_lines[i]
+                    invalid_lines.append(f"第{line_num}行: {original_line} - {error_msg}")
+                
+                # 显示错误信息
+                error_msg = "检测到以下问题：\n\n" + "\n".join(invalid_lines)
+                messagebox.showerror("题目验证失败", error_msg)
+                return
+
+            # 如果所有题目都通过验证，继续创建作业
+            self.finalize_homework_creation(valid_problems, dialog)
 
         tk.Button(
-            parent,
-            text="创建作业",
-            command=submit,
-            bg=self.colors["success"],
+            parent, 
+            text="创建作业", 
+            command=submit, 
+            bg=self.colors["success"], 
             fg="white",
         ).pack(pady=10)
 
