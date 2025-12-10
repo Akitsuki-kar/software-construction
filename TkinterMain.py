@@ -2673,7 +2673,9 @@ class ArithmeticPracticeGUI:
             if not hw_data:
                 messagebox.showerror("错误", "作业不存在")
                 return
-
+            elif hw_data.get("deadline") < datetime.now().strftime("%Y-%m-%d %H:%M:%S"):
+                messagebox.showwarning("提示", "作业已截止")
+                return
             # 开始完成作业
             self.start_doing_homework(hw_id, hw_data)
 
