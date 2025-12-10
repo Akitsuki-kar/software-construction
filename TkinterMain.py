@@ -1,4 +1,5 @@
 # TkinterMain.py - 算术练习系统GUI主程序
+import re
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, scrolledtext, simpledialog
 import json
@@ -633,7 +634,7 @@ class ArithmeticPracticeGUI:
 5. 31 + 42 = 73"""
 
         text_area.insert(tk.END, example)
-        
+
         # 导入验证函数
         from validators.problem_validator import validate_problems
 
@@ -652,7 +653,7 @@ class ArithmeticPracticeGUI:
                 line = line.strip()
                 if not line:
                     continue
-                    
+
                 # 跳过示例行
                 if (
                     line.startswith("示例：")
@@ -660,12 +661,12 @@ class ArithmeticPracticeGUI:
                     and "示例" in content
                 ):
                     continue
-                    
+
                 original_line = line
                 # 移除行号
                 if ". " in line:
                     line = line.split(". ", 1)[1]
-                    
+
                 problems_with_lines.append((original_line, line, line_num))
                 problems.append(line)
                 line_numbers.append(line_num)
@@ -676,15 +677,17 @@ class ArithmeticPracticeGUI:
 
             # 验证题目
             valid_problems, invalid_problems_with_msg = validate_problems(problems)
-            
+
             # 收集无效题目的行号和错误信息
             invalid_lines = []
             if invalid_problems_with_msg:
                 for i, (problem, error_msg) in enumerate(invalid_problems_with_msg):
                     # 找到对应的原始行号
                     original_line, _, line_num = problems_with_lines[i]
-                    invalid_lines.append(f"第{line_num}行: {original_line} - {error_msg}")
-                
+                    invalid_lines.append(
+                        f"第{line_num}行: {original_line} - {error_msg}"
+                    )
+
                 # 显示错误信息
                 error_msg = "检测到以下问题：\n\n" + "\n".join(invalid_lines)
                 messagebox.showerror("题目验证失败", error_msg)
@@ -694,10 +697,10 @@ class ArithmeticPracticeGUI:
             self.finalize_homework_creation(valid_problems, dialog)
 
         tk.Button(
-            parent, 
-            text="创建作业", 
-            command=submit, 
-            bg=self.colors["success"], 
+            parent,
+            text="创建作业",
+            command=submit,
+            bg=self.colors["success"],
             fg="white",
         ).pack(pady=10)
 
@@ -1042,99 +1045,210 @@ class ArithmeticPracticeGUI:
             item = tree.item(selected[0])
             values = item["values"]
             hw_id = values[0]
-            student_id = values[1]
-            status = values[4]
-
-            if status != "已批改":
-                messagebox.showinfo("提示", "该作业尚未批改")
-                return
+            print(values)
 
             # 加载成绩数据
             all_grades = self.homework_manager.load_all_grades()
-            grade_key = f"{hw_id}_{student_id}"
+            grade_key = f"^{hw_id}_.*"
 
-            if grade_key not in all_grades:
-                messagebox.showerror("错误", "未找到成绩记录")
+            # 收集该作业的所有成绩记录
+            grade_records = []
+            for key, record in all_grades.items():
+                if re.match(grade_key, key):
+                    grade_records.append(record)
+            
+            if not grade_records:
+                messagebox.showwarning("提示", "该作业没有批改记录")
                 return
+            
+            # 创建成绩列表窗口
+            grade_list_window = tk.Toplevel(self.root)
+            grade_list_window.title(f"作业成绩列表 - {hw_id}")
+            grade_list_window.geometry("700x500")
+            grade_list_window.transient(self.root)
+            grade_list_window.grab_set()
 
-            grade_record = all_grades[grade_key]
-            grade_data = grade_record.get("grade_data", {})
-
-            # 显示成绩详情
-            grade_window = tk.Toplevel(self.root)
-            grade_window.title(f"作业成绩 - {hw_id} - {student_id}")
-            grade_window.geometry("600x500")
-            grade_window.transient(self.root)
-            grade_window.grab_set()
-
-            # 成绩概览
-            overview_frame = tk.Frame(grade_window, relief=tk.RIDGE, borderwidth=2)
+            # 显示成绩概览
+            overview_frame = tk.Frame(grade_list_window, relief=tk.RIDGE, borderwidth=2)
             overview_frame.pack(fill=tk.X, padx=20, pady=10)
 
-            score = grade_data.get("score", 0)
-            total = grade_data.get("total", 0)
-            percentage = grade_data.get("percentage", 0)
-            grading_method = (
-                "手动" if grade_data.get("grading_method") == "manual" else "自动"
-            )
-            graded_at = grade_record.get("graded_at", "未知")
-
-            overview_text = f"学生: {student_id}\n"
-            overview_text += f"作业: {hw_id}\n"
-            overview_text += f"得分: {score}/{total} ({percentage:.1f}%)\n"
-            overview_text += f"批改方式: {grading_method}\n"
-            overview_text += f"批改时间: {graded_at}\n"
-
-            tk.Label(overview_frame, text="成绩概览", font=("Arial", 14, "bold")).pack(
+            tk.Label(overview_frame, text="作业成绩概览", font=("Arial", 14, "bold")).pack(
                 pady=10
             )
             tk.Label(
-                overview_frame, text=overview_text, font=("Arial", 12), justify=tk.LEFT
+                overview_frame, 
+                text=f"作业ID: {hw_id}\n批改学生数: {len(grade_records)}", 
+                font=("Arial", 12), 
+                justify=tk.LEFT
             ).pack(padx=20, pady=10)
 
-            # 成绩详情
-            details_frame = tk.Frame(grade_window)
-            details_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=10)
+            # 创建Treeview显示所有学生成绩
+            grade_list_frame = tk.Frame(grade_list_window)
+            grade_list_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=10)
 
-            tk.Label(
-                details_frame, text="题目批改详情", font=("Arial", 14, "bold")
-            ).pack(pady=10)
-
-            # 创建Treeview显示题目批改详情
-            detail_columns = ("题号", "学生答案", "正确答案", "结果")
-            detail_tree = ttk.Treeview(
-                details_frame, columns=detail_columns, show="headings", height=10
+            # 定义列
+            grade_columns = ("学生ID", "得分", "题目总数", "正确率", "批改方式", "批改时间")
+            grade_tree = ttk.Treeview(
+                grade_list_frame, columns=grade_columns, show="headings", height=15
             )
 
-            for col in detail_columns:
-                detail_tree.heading(col, text=col)
-                detail_tree.column(col, width=150)
+            # 设置列宽和标题
+            grade_tree.heading("学生ID", text="学生ID")
+            grade_tree.heading("得分", text="得分")
+            grade_tree.heading("题目总数", text="题目总数")
+            grade_tree.heading("正确率", text="正确率")
+            grade_tree.heading("批改方式", text="批改方式")
+            grade_tree.heading("批改时间", text="批改时间")
 
-            # 设置列宽
-            detail_tree.column("学生答案", width=200)
-            detail_tree.column("正确答案", width=200)
+            grade_tree.column("学生ID", width=100)
+            grade_tree.column("得分", width=80)
+            grade_tree.column("题目总数", width=80)
+            grade_tree.column("正确率", width=100)
+            grade_tree.column("批改方式", width=100)
+            grade_tree.column("批改时间", width=150)
 
             # 添加滚动条
-            detail_scrollbar = ttk.Scrollbar(
-                details_frame, orient=tk.VERTICAL, command=detail_tree.yview
+            grade_scrollbar = ttk.Scrollbar(
+                grade_list_frame, orient=tk.VERTICAL, command=grade_tree.yview
             )
-            detail_tree.configure(yscrollcommand=detail_scrollbar.set)
+            grade_tree.configure(yscrollcommand=grade_scrollbar.set)
 
-            detail_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-            detail_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+            grade_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+            grade_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
 
-            # 添加题目批改详情数据
-            details = grade_data.get("details", {})
-            for problem_id, detail in details.items():
-                student_answer = detail.get("student_answer", "未作答")
-                correct_answer = detail.get("correct_answer", "未知")
-                is_correct = "正确" if detail.get("is_correct", False) else "错误"
+            # 添加成绩数据到Treeview
+            for record in grade_records:
+                student_id = record.get("student_id", "未知")
+                grade_data = record.get("grade_data", {})
+                score = grade_data.get("score", 0)
+                total = grade_data.get("total", 0)
+                percentage = grade_data.get("percentage", 0.0)
+                grading_method = "手动" if grade_data.get("grading_method") == "manual" else "自动"
+                graded_at = record.get("graded_at", "未知")
 
-                detail_tree.insert(
+                grade_tree.insert(
                     "",
                     tk.END,
-                    values=(problem_id, student_answer, correct_answer, is_correct),
+                    values=(student_id, score, total, f"{percentage:.1f}%", grading_method, graded_at),
+                    tags=(student_id,)
                 )
+
+            # 查看详情按钮
+            def view_student_grade():
+                selected_student = grade_tree.selection()
+                if not selected_student:
+                    messagebox.showwarning("提示", "请选择一个学生")
+                    return
+
+                item = grade_tree.item(selected_student[0])
+                student_id = item["values"][0]
+                
+                # 找到对应的成绩记录
+                selected_record = None
+                for record in grade_records:
+                    if record.get("student_id") == student_id:
+                        selected_record = record
+                        break
+
+                if not selected_record:
+                    messagebox.showerror("错误", "未找到该学生的成绩记录")
+                    return
+
+                grade_data = selected_record.get("grade_data", {})
+
+                # 显示学生成绩详情
+                student_grade_window = tk.Toplevel(grade_list_window)
+                student_grade_window.title(f"学生成绩详情 - {hw_id} - {student_id}")
+                student_grade_window.geometry("600x500")
+                student_grade_window.transient(grade_list_window)
+                student_grade_window.grab_set()
+
+                # 成绩概览
+                overview_frame = tk.Frame(student_grade_window, relief=tk.RIDGE, borderwidth=2)
+                overview_frame.pack(fill=tk.X, padx=20, pady=10)
+
+                score = grade_data.get("score", 0)
+                total = grade_data.get("total", 0)
+                percentage = grade_data.get("percentage", 0.0)
+                grading_method = "手动" if grade_data.get("grading_method") == "manual" else "自动"
+                graded_at = selected_record.get("graded_at", "未知")
+
+                overview_text = f"学生: {student_id}\n"
+                overview_text += f"作业: {hw_id}\n"
+                overview_text += f"得分: {score}/{total} ({percentage:.1f}%)\n"
+                overview_text += f"批改方式: {grading_method}\n"
+                overview_text += f"批改时间: {graded_at}\n"
+
+                tk.Label(overview_frame, text="成绩概览", font=("Arial", 14, "bold")).pack(
+                    pady=10
+                )
+                tk.Label(
+                    overview_frame, text=overview_text, font=("Arial", 12), justify=tk.LEFT
+                ).pack(padx=20, pady=10)
+
+                # 成绩详情
+                details_frame = tk.Frame(student_grade_window)
+                details_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=10)
+
+                tk.Label(
+                    details_frame, text="题目批改详情", font=("Arial", 14, "bold")
+                ).pack(pady=10)
+
+                # 创建Treeview显示题目批改详情
+                detail_columns = ("题号", "学生答案", "正确答案", "结果")
+                detail_tree = ttk.Treeview(
+                    details_frame, columns=detail_columns, show="headings", height=10
+                )
+
+                for col in detail_columns:
+                    detail_tree.heading(col, text=col)
+                    detail_tree.column(col, width=150)
+
+                # 设置列宽
+                detail_tree.column("学生答案", width=200)
+                detail_tree.column("正确答案", width=200)
+
+                # 添加滚动条
+                detail_scrollbar = ttk.Scrollbar(
+                    details_frame, orient=tk.VERTICAL, command=detail_tree.yview
+                )
+                detail_tree.configure(yscrollcommand=detail_scrollbar.set)
+
+                detail_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+                detail_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+                # 添加题目批改详情数据
+                details = grade_data.get("details", {})
+                for problem_id, detail in details.items():
+                    student_answer = detail.get("student_answer", "未作答")
+                    correct_answer = detail.get("correct_answer", "未知")
+                    is_correct = "正确" if detail.get("is_correct", False) else "错误"
+
+                    detail_tree.insert(
+                        "",
+                        tk.END,
+                        values=(problem_id, student_answer, correct_answer, is_correct),
+                    )
+
+            # 添加查看详情按钮
+            tk.Button(
+                grade_list_window,
+                text="查看详情",
+                command=view_student_grade,
+                bg=self.colors["secondary_light"],
+                fg="white",
+                cursor="hand2"
+            ).pack(pady=10)
+
+            # 关闭按钮
+            tk.Button(
+                grade_list_window,
+                text="关闭",
+                command=grade_list_window.destroy,
+                bg=self.colors["dark"],
+                fg="white",
+                cursor="hand2"
+            ).pack(pady=5)
 
         # 添加查看成绩按钮
         button_frame = tk.Frame(self.teacher_content_frame)
@@ -1321,12 +1435,12 @@ class ArithmeticPracticeGUI:
     def teacher_update_deadline(self, homework_id):
         """更新作业截止时间"""
         # 获取当前作业信息
-        homework = self.homework_manager.get_homework_by_id(homework_id)
+        homework = self.homework_manager.load_homework(homework_id)
         current_deadline = homework.get("deadline", "") if homework else ""
 
         dialog = tk.Toplevel(self.root)
         dialog.title("更新截止时间")
-        dialog.geometry("600x500")  # 增大对话框尺寸
+        dialog.geometry("600x700")  # 增大对话框尺寸
         dialog.transient(self.root)
         dialog.grab_set()
 
